@@ -139,6 +139,21 @@
                 </select>
             </div>
 
+            <!-- 🚄 新增：是否為鄰軌作業條件欄位 -->
+            <div id="nearTrackSection" class="bg-amber-50 p-4 rounded-2xl border-2 border-amber-200 hidden">
+                <label class="block text-base font-extrabold text-amber-900 mb-3">🚄 是否涉及旅客自動電車(PMS)「鄰軌作業」？</label>
+                <div class="flex gap-8">
+                    <label class="flex items-center gap-2 cursor-pointer">
+                        <input type="radio" name="isNearTrack" value="否" checked onchange="renderChecklist()">
+                        <span class="text-lg font-bold text-gray-700">否（一般區域）</span>
+                    </label>
+                    <label class="flex items-center gap-2 cursor-pointer">
+                        <input type="radio" name="isNearTrack" value="是" onchange="renderChecklist()">
+                        <span class="text-lg font-extrabold text-red-600">是（須帶出鄰軌檢點）</span>
+                    </label>
+                </div>
+            </div>
+
             <div id="checklistContainer" class="bg-gray-50 p-4 sm:p-6 rounded-2xl border border-gray-200 space-y-6 hidden-smooth flex-col">
                 <h3 class="font-extrabold text-xl text-gray-800 border-b-2 border-gray-300 pb-3 flex items-center gap-2">🛡️ 安全檢核項目</h3>
                 <div id="dynamicQuestions" class="space-y-6 mt-2"></div>
@@ -390,12 +405,41 @@
         }
 
         function renderChecklist() {
-            const task = document.getElementById('taskType').value; const dq = document.getElementById('dynamicQuestions');
+            const task = document.getElementById('taskType').value; 
+            const dq = document.getElementById('dynamicQuestions');
             const container = document.getElementById('checklistContainer');
+            const nearTrackSection = document.getElementById('nearTrackSection');
+            
             dq.innerHTML = ''; uploadedPhotos = {}; isCanvasSized = false; clearSignature(); 
-            if(!task) { container.classList.remove('show-smooth'); return; } container.classList.add('show-smooth');
+            if (!task) { 
+                container.classList.remove('show-smooth'); 
+                if (nearTrackSection) nearTrackSection.classList.add('hidden');
+                return; 
+            } 
 
-            const filteredQuestions = questionData.filter(q => !q.applicable || q.applicable === "通用" || q.applicable.includes(task));
+            // 高風險作業才顯示「是否為鄰軌作業」選項，一般清潔自動隱藏並重置為「否」
+            const highRiskTasks = ['高處作業(A字梯)', '高空工作車/升降平台', '吊籠作業', '臨路作業'];
+            if (nearTrackSection) {
+                if (highRiskTasks.includes(task)) {
+                    nearTrackSection.classList.remove('hidden');
+                } else {
+                    nearTrackSection.classList.add('hidden');
+                    const noRadio = document.querySelector('input[name="isNearTrack"][value="否"]');
+                    if (noRadio) noRadio.checked = true;
+                }
+            }
+
+            const isNearTrack = document.querySelector('input[name="isNearTrack"]:checked')?.value === '是';
+            container.classList.add('show-smooth');
+
+            // 動態篩選題庫：通用 + 該作業項目 + (有勾選鄰軌則帶出鄰軌題項)
+            const filteredQuestions = questionData.filter(q => {
+                if (!q.applicable || q.applicable === "通用") return true;
+                if (q.applicable.includes(task)) return true;
+                if (isNearTrack && q.applicable.includes("鄰軌作業")) return true;
+                return false;
+            });
+
             filteredQuestions.forEach((q, index) => {
                 const qId = q.id || `q${index + 1}`;
                 dq.insertAdjacentHTML('beforeend', `
@@ -413,7 +457,8 @@
                         </div>
                     </div>`);
             });
-            document.getElementById('signatureSection').classList.remove('show-smooth'); document.getElementById('submitBtn').classList.remove('show-smooth');
+            document.getElementById('signatureSection').classList.remove('show-smooth'); 
+            document.getElementById('submitBtn').classList.remove('show-smooth');
         }
 
         function toggleException(qId, isAbnormal) {
@@ -439,8 +484,13 @@
         function removeExceptionPhoto(qId, index) { uploadedPhotos[qId].splice(index, 1); renderExceptionPhotos(qId); }
 
         function checkCompletion() {
-            const total = document.querySelectorAll('.question-block').length; const answered = document.querySelectorAll('input[type="radio"]:checked').length;
-            if (answered === total && total > 0) { document.getElementById('signatureSection').classList.add('show-smooth'); document.getElementById('submitBtn').classList.add('show-smooth'); setTimeout(resizeCanvas, 100); }
+            const total = document.querySelectorAll('.question-block').length; 
+            const answered = document.querySelectorAll('.question-block input[type="radio"]:checked').length;
+            if (answered === total && total > 0) { 
+                document.getElementById('signatureSection').classList.add('show-smooth'); 
+                document.getElementById('submitBtn').classList.add('show-smooth'); 
+                setTimeout(resizeCanvas, 100); 
+            }
         }
 
         const canvas = document.getElementById('signaturePad'); const ctx = canvas.getContext('2d');
