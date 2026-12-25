@@ -87,7 +87,7 @@
             <!-- 自動氣象與熱危害資訊區塊 -->
             <div id="weatherBlock" class="hidden-smooth flex-col mt-2 bg-blue-50 border border-blue-200 rounded-2xl p-4 shadow-sm">
                 <div class="flex items-center gap-2 mb-3">
-                    <h4 class="font-extrabold text-blue-800 text-lg">🌤️ 現場氣象與熱危害資訊</h4>
+                    <h4 class="font-extrabold text-blue-800 text-lg">🌤️ 現場氣象與高低溫危害資訊</h4>
                 </div>
                 <div class="bg-white p-4 rounded-xl border border-dashed border-blue-300 text-base space-y-2 shadow-sm" id="weatherInfo">
                     <p class="text-gray-500 font-bold text-center">🔄 氣象資料讀取中...</p>
@@ -313,22 +313,41 @@
             document.getElementById('inspectDate').value = `${yyyy}-${mm}-${dd}`;
         }
 
-        async function fetchWeather(lat, lon) {
+                async function fetchWeather(lat, lon) {
             try {
                 const res = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,apparent_temperature,wind_speed_10m&wind_speed_unit=ms&timezone=Asia%2FTaipei`);
                 const data = await res.json(); const current = data.current;
                 const temp = current.temperature_2m; const hum = current.relative_humidity_2m;
                 const heatIndex = current.apparent_temperature; const wind = current.wind_speed_10m;
 
+                // 🔥 熱危害分級
                 let heatLevel = "未達預警標準"; let heatColor = "text-gray-500";
                 if (heatIndex >= 26.7 && heatIndex < 32.2) { heatLevel = "第一級：注意"; heatColor = "text-green-600"; }
                 else if (heatIndex >= 32.2 && heatIndex < 40.6) { heatLevel = "第二級：格外注意"; heatColor = "text-yellow-600"; }
                 else if (heatIndex >= 40.6 && heatIndex < 54.4) { heatLevel = "第三級：危險"; heatColor = "text-orange-500"; }
                 else if (heatIndex >= 54.4) { heatLevel = "第四級：極度危險"; heatColor = "text-red-600"; }
 
+                // ❄️ 低溫警報分級
+                let coldLevel = "未達低溫預警標準"; let coldColor = "text-gray-500"; let coldWarningHtml = "";
+                if (temp <= 6) {
+                    coldLevel = "🔴 嚴寒警報（6°C 以下）";
+                    coldColor = "text-red-600";
+                    coldWarningHtml = `<div class="mt-2 pt-2 border-t border-blue-200 bg-blue-50/70 p-2.5 rounded-lg"><p class="font-bold text-red-600 text-sm">❄️ 嚴寒警報：請穿著防風防水保暖衣物、手套與帽具，縮短戶外單次作業時間並加強心血管健康關懷。</p></div>`;
+                } else if (temp <= 10) {
+                    coldLevel = "🟠 低溫特報（10°C 以下）";
+                    coldColor = "text-orange-600";
+                    coldWarningHtml = `<div class="mt-2 pt-2 border-t border-blue-200 bg-blue-50/70 p-2.5 rounded-lg"><p class="font-bold text-orange-600 text-sm">❄️ 低溫特報：戶外作業請落實洋蔥式防寒穿搭與防風措施，適時補充溫熱飲水並留意人員身體狀況。</p></div>`;
+                } else if (temp <= 14) {
+                    coldLevel = "🟡 低溫注意（14°C 以下）";
+                    coldColor = "text-amber-600";
+                    coldWarningHtml = `<div class="mt-2 pt-2 border-t border-blue-200 bg-amber-50/70 p-2.5 rounded-lg"><p class="font-bold text-amber-700 text-sm">🧥 氣溫偏低：請提醒戶外作業人員穿著保暖防風外套，留意早晚溫差與強風體感降溫。</p></div>`;
+                }
+
+                // 💨 風速判斷
                 let windText = `${wind} m/s`; let windStyle = "font-normal";
                 if (wind >= 10) { windText = `${wind} m/s (⚠️ 已達強風標準)`; windStyle = "font-extrabold text-red-600"; }
 
+                // ⚠️ 高溫停工警告
                 let heatWarningHtml = "";
                 if (heatIndex >= 54.4 || temp >= 34) {
                     heatWarningHtml += `<div class="mt-2 pt-2 border-t border-red-200">`;
@@ -337,17 +356,20 @@
                     heatWarningHtml += `</div>`;
                 }
 
-                currentWeatherData = { temp, hum, heatIndex, heatLevel, heatColor, wind };
+                currentWeatherData = { temp, hum, heatIndex, heatLevel, heatColor, coldLevel, coldColor, wind };
 
                 document.getElementById('weatherInfo').innerHTML = `
-                    <p class="font-bold text-gray-700">🌡️ 實際溫度：<span class="font-normal">${temp}°C</span> / 濕度：<span class="font-normal">${hum}%</span></p>
+                    <p class="font-bold text-gray-700">🌡️ 實際溫度：<span class="font-extrabold text-blue-700">${temp}°C</span> / 濕度：<span class="font-normal">${hum}%</span></p>
+                    <p class="font-bold text-gray-700">❄️ 低溫警報：<span class="${coldColor} font-extrabold">${coldLevel}</span></p>
                     <p class="font-bold text-gray-700">🔥 換算熱指數：<span class="${heatColor} font-extrabold text-lg">${heatIndex} (${heatLevel})</span></p>
                     <p class="font-bold text-gray-700">💨 十分鐘平均風速：<span class="${windStyle}">${windText}</span></p>
+                    ${coldWarningHtml}
                     ${heatWarningHtml}
                 `;
                 document.getElementById('weatherBlock').classList.remove('hidden-smooth'); document.getElementById('weatherBlock').classList.add('show-smooth');
             } catch(e) { document.getElementById('weatherInfo').innerHTML = `<p class="text-red-500 font-bold">⚠️ 無法取得即時氣象資訊</p>`; }
         }
+
 
         function getLocation() {
             const gpsInput = document.getElementById('gpsLocation'); const mapContainer = document.getElementById('mapContainer');
